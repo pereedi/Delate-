@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  DELEGATE
+  HR
+  ADMIN
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  firstName     String
+  lastName      String
+  role          Role      @default(USER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  tasks         Task[]    @relation("UserTasks")
+  delegations   Delegation[] @relation("AssigneeDelegations")
+  assignedTasks Delegation[] @relation("DelegatedBy")
+  hrProfile     HRProfile?
+  credits       Credit[]
+  lmsProgress   LMSProgress[]
+  authTokens    AuthToken[]
+}
+
+model AuthToken {
+  id        String   @id @default(uuid())
+  token     String   @unique @db.VarChar(500)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Task {
+  id          String     @id @default(uuid())
+  title       String
+  description String?    @db.Text
+  status      TaskStatus @default(TODO)
+  priority    Priority   @default(MEDIUM)
+  dueDate     DateTime?
+  isRecurring Boolean    @default(false)
+  cronExpr    String?
+  creatorId   String
+  creator     User       @relation("UserTasks", fields: [creatorId], references: [id])
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  
+  delegations Delegation[]
+}
+
+model Delegation {
+  id             String   @id @default(uuid())
+  taskId         String
+  task           Task     @relation(fields: [taskId], references: [id])
+  assigneeId     String
+  assignee       User     @relation("AssigneeDelegations", fields: [assigneeId], references: [id])
+  delegatedById  String
+  delegatedBy    User     @relation("DelegatedBy", fields: [delegatedById], references: [id])
+  authorityLevel Int      @default(1)
+  status         String   @default("PENDING")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Credit {
+  id          String   @id @default(uuid())
+  amount      Decimal  @db.Decimal(10, 2)
+  type        String   // EARN, SPEND, WITHDRAW
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  description String?
+  createdAt   DateTime @default(now())
+}
+
+model HRProfile {
+  id               String   @id @default(uuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id])
+  department       String
+  position         String
+  workloadCapacity Int      @default(100)
+  performanceScore Float    @default(0.0)
+  joinedAt         DateTime @default(now())
+}
+
+model LMSCourse {
+  id          String      @id @default(uuid())
+  title       String
+  description String?     @db.Text
+  modules     LMSModule[]
+  createdAt   DateTime    @default(now())
+}
+
+model LMSModule {
+  id          String      @id @default(uuid())
+  courseId    String
+  course      LMSCourse   @relation(fields: [courseId], references: [id])
+  title       String
+  content     String      @db.LongText
+  order       Int
+  progress    LMSProgress[]
+}
+
+model LMSProgress {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  moduleId  String
+  module    LMSModule @relation(fields: [moduleId], references: [id])
+  status    String    @default("IN_PROGRESS") // COMPLETED
+  updatedAt DateTime  @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String   @db.Text
+  isRead    Boolean  @default(false)
+  type      String   // SYSTEM, TASK, DELEGATION
+  createdAt DateTime @default(now())
+}
